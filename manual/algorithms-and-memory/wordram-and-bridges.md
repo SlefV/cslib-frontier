@@ -13,7 +13,10 @@ Structured [CslibFrontier/Computability/WordRAM/Structured.lean](https://github.
 ## Running concrete programs in tests
 
 `Code.eval` runs a structured program on concrete data, and `Exec.of_eval` turns a successful
-result into an execution. It keeps registers and memory as `Function.update` chains, so a compiled
+result into an execution. Word-RAM and generic structured programs use the same
+[loop evaluator](../../CslibFrontier/Computability/Program/EvalLoop.lean). A loop may still take
+its exit test at zero fuel. Each completed Word-RAM iteration adds two control instructions, and
+exiting costs two more. The ordinary Word-RAM evaluator keeps registers and memory as `Function.update` chains, so a compiled
 `#eval` or `#guard` of a run takes time quadratic in its length. For a run longer than a few
 thousand instructions, import
 [`Structured.FastEval`](../../CslibFrontier/Computability/WordRAM/Structured/FastEval.lean) in the

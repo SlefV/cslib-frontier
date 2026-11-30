@@ -11248,6 +11248,7 @@ public import CslibFrontier.Foundations.Probability.Gaussian.ExpSq
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Callable.Width
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ImplicitPathCorrect
 public import CslibFrontier.Foundations.Data.List.Basic
+public import CslibFrontier.Computability.Program.EvalLoop
 public import CslibFrontier.Computability.Distributed.ByzantineGraph.Basic
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Normalization
 public import CslibFrontier.Algorithms.Lean.HousingMarket.Incentives

@@ -7,6 +7,7 @@ Authors: Erik Demaine, Samuel Schlesinger
 module
 -- upstream: candidate (based on edemaine/lean-trominoes @6d5b36c1)
 
+public import CslibFrontier.Computability.Program.EvalLoop
 public import CslibFrontier.Computability.WordRAM.Defs
 public import Mathlib.Logic.Function.Basic
 
@@ -57,7 +58,7 @@ injectively chosen registers of a larger register file and leaves the others unt
   `Code.rand`.
 * `Cslib.WordRAM.Exec`, `Cslib.WordRAM.ExecWithin`: executions with an exact instruction count,
   and within a time bound.
-* `Cslib.WordRAM.Code.evalLoop`, `Cslib.WordRAM.Code.eval`: an interpreter with a budget of loop
+* `Cslib.WordRAM.Code.eval`: an interpreter with a budget of loop
   iterations.
 * `Cslib.WordRAM.Op.dest`, `Cslib.WordRAM.Code.Preserves`: written register of a data instruction
   and register preservation predicate.
@@ -463,16 +464,6 @@ end ExecWithin
 
 /-! ## Symbolic execution -/
 
-/-- Run a loop with condition `c` and body semantics `body`, for at most `fuel` iterations. -/
-def Code.evalLoop (c : Cond r) (body : Data r → Option (Data r × ℕ)) :
-    ℕ → Data r → Option (Data r × ℕ)
-  | 0, x => if c.Holds x then none else some (x, 2)
-  | fuel + 1, x =>
-    if c.Holds x then do
-      let ym ← body x
-      (evalLoop c body fuel ym.1).map fun zn => (zn.1, ym.2 + zn.2 + 2)
-    else some (x, 2)
-
 /-- Run a structured program at word size `w`, allowing each loop at most `fuel` iterations per
 entry: `some (y, n)` if it leads to `y` executing `n` instructions, and `none` if it faults or
 runs out of iterations. The definition is structurally recursive, so `simp` and `decide`
@@ -485,30 +476,8 @@ def Code.eval (w fuel : ℕ) : Code B r → Data r → Option (Data r × ℕ)
   | .branch c pos neg, x =>
     if c.Holds x then (pos.eval w fuel x).map fun yn => (yn.1, yn.2 + 1)
     else (neg.eval w fuel x).map fun yn => (yn.1, yn.2 + 2)
-  | .loop c body, x => evalLoop c (fun y => body.eval w fuel y) fuel x
+  | .loop c body, x => Cslib.Program.evalLoop c.Holds 2 (fun y => body.eval w fuel y) fuel x
   | .rand _ _, _ => none
-
-private theorem Exec.of_evalLoop {w : ℕ} {c : Cond r} {body : Code B r}
-    {f : Data r → Option (Data r × ℕ)}
-    (hf : ∀ {x y : Data r} {n : ℕ}, f x = some (y, n) → Exec w body x y n) {fuel : ℕ}
-    {x y : Data r} {n : ℕ} (h : Code.evalLoop c f fuel x = some (y, n)) :
-    Exec w (.loop c body) x y n := by
-  induction fuel generalizing x y n with
-  | zero =>
-    simp only [Code.evalLoop] at h
-    split at h
-    · cases h
-    · next hc => cases h; exact .loop_exit hc
-  | succ fuel ih =>
-    simp only [Code.evalLoop] at h
-    split at h
-    · next hc =>
-      obtain ⟨⟨x₁, m⟩, hb, hrest⟩ := Option.bind_eq_some_iff.1 h
-      obtain ⟨⟨x₂, k⟩, hl, he⟩ := Option.map_eq_some_iff.1 hrest
-      simp only [Prod.mk.injEq] at he
-      obtain ⟨rfl, rfl⟩ := he
-      exact .loop_iter hc (hf hb) (ih hl)
-    · next hc => cases h; exact .loop_exit hc
 
 /-- The interpreter only finds executions. -/
 theorem Exec.of_eval {w fuel : ℕ} {c : Code B r} {x y : Data r} {n : ℕ}
@@ -537,7 +506,8 @@ theorem Exec.of_eval {w fuel : ℕ} {c : Code B r} {x y : Data r} {n : ℕ}
       simp only [Prod.mk.injEq] at he
       obtain ⟨rfl, rfl⟩ := he
       exact .branch_neg hc (ihn h₁)
-  | loop c body ih => exact Exec.of_evalLoop ih h
+  | loop c body ih =>
+    exact Cslib.Program.of_evalLoop Exec.loop_exit (fun hc hb hl => Exec.loop_iter hc (ih hb) hl) h
   | rand _ _ => cases h
 
 /-- If the bounded-fuel interpreter returns `(y, n)` with `n ≤ T`, then `c` executes within `T`

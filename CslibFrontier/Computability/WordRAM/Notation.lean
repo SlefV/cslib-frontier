@@ -384,7 +384,7 @@ scoped syntax (name := ramEvalSimpSetFor) "ram_eval_simp_set_for " ident " [" id
 
 scoped macro_rules
   | `(command| ram_eval_simp_set_for $set:ident [$basis,*]) => `(command|
-      ram_eval_simp_set $set [Cslib.WordRAM.Code.eval, Cslib.WordRAM.Code.evalLoop,
+      ram_eval_simp_set $set [Cslib.WordRAM.Code.eval, Cslib.Program.evalLoop,
         Cslib.WordRAM.Op.eval_const, Cslib.WordRAM.Op.eval_copy, Cslib.WordRAM.Op.eval_alu,
         Cslib.WordRAM.Op.eval_load, Cslib.WordRAM.Op.eval_store, $basis,*,
         Cslib.WordRAM.Data.put, Cslib.WordRAM.fits_zero,

@@ -77,7 +77,7 @@ meta def literalSimp (basis args : Syntax.TSepArray
       ",") :
     TacticM (TSyntax `tactic) :=
   `(tactic|
-    simp +decide only [Cslib.WordRAM.Code.eval, Cslib.WordRAM.Code.evalLoop,
+    simp +decide only [Cslib.WordRAM.Code.eval, Cslib.Program.evalLoop,
       Cslib.WordRAM.Op.eval_const, Cslib.WordRAM.Op.eval_copy, Cslib.WordRAM.Op.eval_alu,
       Cslib.WordRAM.Op.eval_load, Cslib.WordRAM.Op.eval_store, $basis,*,
       Cslib.WordRAM.Data.put, Cslib.WordRAM.fits_zero, Cslib.WordRAM.reduceFits,

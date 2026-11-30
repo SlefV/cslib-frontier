@@ -7,7 +7,7 @@ Authors: Erik Demaine, Samuel Schlesinger, Stefan Langerman
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
+public import CslibFrontier.Computability.Program.EvalLoop
 
 /-!
 # Structured programs over an instruction set
@@ -385,17 +385,6 @@ section Eval
 
 variable (I) [∀ t x, Decidable (I.Holds t x)]
 
-/-- Run a loop that continues while `continues` and whose body is `body`, for at most `fuel`
-iterations. Leaving it costs `exit` instructions. -/
-@[expose] def Code.evalLoop (continues : I.Data → Bool) (exit : ℕ)
-    (body : I.Data → Option (I.Data × ℕ)) : ℕ → I.Data → Option (I.Data × ℕ)
-  | 0, x => if continues x then none else some (x, exit)
-  | fuel + 1, x =>
-    if continues x then
-      (body x).bind fun y =>
-        (evalLoop continues exit body fuel y.1).map fun z => (z.1, y.2 + z.2 + 2)
-    else some (x, exit)
-
 /-- Run a structured program, allowing each loop at most `fuel` iterations per entry:
 `some (y, n)` if it leads to `y` executing `n` instructions, and `none` if it faults or runs out
 of iterations. The definition is structurally recursive, so `simp` and `decide` evaluate it. -/
@@ -408,55 +397,11 @@ of iterations. The definition is structurally recursive, so `simp` and `decide` 
     if I.Holds t x then (pos.eval fuel x).map fun y => (y.1, y.2 + 1)
     else (neg.eval fuel x).map fun y => (y.1, y.2 + 2)
   | .loop t body, x =>
-    evalLoop I (fun y => decide (I.Holds t y)) 2 (fun y => body.eval fuel y) fuel x
+    evalLoop (I.Holds t) 2 (fun y => body.eval fuel y) fuel x
   | .loopUntil t body, x =>
-    evalLoop I (fun y => !decide (I.Holds t y)) 1 (fun y => body.eval fuel y) fuel x
+    evalLoop (fun y => ¬I.Holds t y) 1 (fun y => body.eval fuel y) fuel x
 
 variable {I}
-
-private theorem Exec.of_evalLoop {t : I.Test} {body : Code I.Op I.Test}
-    {f : I.Data → Option (I.Data × ℕ)}
-    (hf : ∀ {x y : I.Data} {n : ℕ}, f x = some (y, n) → Exec I body x y n) {fuel : ℕ}
-    {x y : I.Data} {n : ℕ}
-    (h : Code.evalLoop I (fun y => decide (I.Holds t y)) 2 f fuel x = some (y, n)) :
-    Exec I (.loop t body) x y n := by
-  induction fuel generalizing x y n with
-  | zero =>
-    simp only [Code.evalLoop, decide_eq_true_eq] at h
-    split at h
-    · cases h
-    · next ht => cases h; exact .loop_exit ht
-  | succ fuel ih =>
-    simp only [Code.evalLoop, decide_eq_true_eq] at h
-    split at h
-    · next ht =>
-      obtain ⟨⟨x₁, m⟩, hb, hrest⟩ := Option.bind_eq_some_iff.1 h
-      obtain ⟨⟨x₂, k⟩, hl, he⟩ := Option.map_eq_some_iff.1 hrest
-      cases he
-      exact .loop_iter ht (hf hb) (ih hl)
-    · next ht => cases h; exact .loop_exit ht
-
-private theorem Exec.of_evalLoopUntil {t : I.Test} {body : Code I.Op I.Test}
-    {f : I.Data → Option (I.Data × ℕ)}
-    (hf : ∀ {x y : I.Data} {n : ℕ}, f x = some (y, n) → Exec I body x y n) {fuel : ℕ}
-    {x y : I.Data} {n : ℕ}
-    (h : Code.evalLoop I (fun y => !decide (I.Holds t y)) 1 f fuel x = some (y, n)) :
-    Exec I (.loopUntil t body) x y n := by
-  induction fuel generalizing x y n with
-  | zero =>
-    simp only [Code.evalLoop, Bool.not_eq_true', decide_eq_false_iff_not] at h
-    split at h
-    · cases h
-    · next ht => cases h; exact .loopUntil_exit (not_not.mp ht)
-  | succ fuel ih =>
-    simp only [Code.evalLoop, Bool.not_eq_true', decide_eq_false_iff_not] at h
-    split at h
-    · next ht =>
-      obtain ⟨⟨x₁, m⟩, hb, hrest⟩ := Option.bind_eq_some_iff.1 h
-      obtain ⟨⟨x₂, k⟩, hl, he⟩ := Option.map_eq_some_iff.1 hrest
-      cases he
-      exact .loopUntil_iter ht (hf hb) (ih hl)
-    · next ht => cases h; exact .loopUntil_exit (not_not.mp ht)
 
 /-- The interpreter only finds executions. -/
 theorem Exec.of_eval {fuel : ℕ} {c : Code I.Op I.Test} {x y : I.Data} {n : ℕ}
@@ -483,8 +428,11 @@ theorem Exec.of_eval {fuel : ℕ} {c : Code I.Op I.Test} {x y : I.Data} {n : ℕ
       obtain ⟨⟨x₁, m⟩, h₁, he⟩ := Option.map_eq_some_iff.1 h
       cases he
       exact .branch_neg ht (ihn h₁)
-  | loop t body ih => exact Exec.of_evalLoop ih h
-  | loopUntil t body ih => exact Exec.of_evalLoopUntil ih h
+  | loop t body ih =>
+    exact of_evalLoop Exec.loop_exit (fun ht hb hl => Exec.loop_iter ht (ih hb) hl) h
+  | loopUntil t body ih =>
+    exact of_evalLoop (fun ht => Exec.loopUntil_exit (not_not.mp ht))
+      (fun ht hb hl => Exec.loopUntil_iter ht (ih hb) hl) h
 
 /-- An interpreter result within the budget is an execution within it. -/
 theorem ExecWithin.of_eval {fuel : ℕ} {c : Code I.Op I.Test} {x y : I.Data} {n T : ℕ}
